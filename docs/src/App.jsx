@@ -8,6 +8,7 @@ import RiskTiersSection from './components/RiskTiersSection';
 import CodeBlock from './components/CodeBlock';
 import SearchModal from './components/SearchModal';
 import { WindowsIcon, AppleIcon, LinuxIcon } from './components/Icons';
+import { guides } from './guides/guides.js';
 import {
   Sparkles,
   ShieldCheck,
@@ -26,9 +27,16 @@ import {
 } from 'lucide-react';
 
 export default function App() {
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('portfind-theme') || 'dark';
-  });
+  // The page is pre-rendered with the dark theme, so the first render must be
+  // dark too or hydration won't match. index.html already applied the saved
+  // theme to <html> before paint; pick it up after mounting.
+  const [theme, setTheme] = useState('dark');
+  const [themeLoaded, setThemeLoaded] = useState(false);
+  useEffect(() => {
+    const saved = document.documentElement.getAttribute('data-theme');
+    if (saved === 'light' || saved === 'dark') setTheme(saved);
+    setThemeLoaded(true);
+  }, []);
   const [activeSection, setActiveSection] = useState('overview');
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -48,9 +56,10 @@ export default function App() {
 
   // Apply theme to html root
   useEffect(() => {
+    if (!themeLoaded) return; // don't overwrite the saved theme with the default
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('portfind-theme', theme);
-  }, [theme]);
+  }, [theme, themeLoaded]);
 
   // Global Ctrl+K / Cmd+K listener
   useEffect(() => {
@@ -79,7 +88,8 @@ export default function App() {
       'json-scripting',
       'scripting-recipes',
       'keybindings',
-      'limitations'
+      'limitations',
+      'guides'
     ];
 
     const handleScroll = () => {
@@ -621,6 +631,24 @@ export default function App() {
               >
                 <strong style={{ color: 'var(--text-primary)' }}>TCP Listeners only:</strong> UDP listeners are not displayed since UDP sockets are connectionless and do not hold exclusive binds in the same manner.
               </div>
+            </div>
+          </section>
+
+          {/* GUIDES */}
+          <section id="guides" className="doc-section">
+            <span className="section-tag">Troubleshooting</span>
+            <h2 className="section-title">Port Troubleshooting Guides</h2>
+            <p style={{ marginBottom: '1.25rem' }}>
+              Step-by-step fixes for "port already in use" errors, with and without portfind.{' '}
+              <a href="/guides/">All guides</a>
+            </p>
+            <div className="guide-grid">
+              {guides.map((g) => (
+                <a key={g.slug} className="guide-card" href={`/guides/${g.slug}/`}>
+                  <strong>{g.title}</strong>
+                  <span>{g.description}</span>
+                </a>
+              ))}
             </div>
           </section>
 

@@ -15,6 +15,7 @@ const SEARCH_INDEX = [
   { id: 'scripting-recipes', title: 'PowerShell & jq Recipes', category: 'Automation', desc: 'Copy-paste recipes for finding & killing ports' },
   { id: 'keybindings', title: 'TUI Keybindings Reference', category: 'Reference', desc: 'Keyboard shortcuts for navigation and killing' },
   { id: 'limitations', title: 'Platform & Limitations', category: 'Reference', desc: 'Windows, macOS, Linux, permissions and known limitations' },
+  { id: 'guides', title: 'Port Troubleshooting Guides', category: 'Reference', desc: 'Port already in use, EADDRINUSE, Docker port allocated, kill a process on a port' },
 ];
 
 export default function SearchModal({ isOpen, onClose, onSelect }) {

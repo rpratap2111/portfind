@@ -11,7 +11,8 @@ import {
   Database,
   FileCode2,
   TerminalSquare,
-  AlertCircle
+  AlertCircle,
+  BookOpen
 } from 'lucide-react';
 
 const NAV_GROUPS = [
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
     items: [
       { id: 'keybindings', label: 'TUI Keybindings', icon: TerminalSquare },
       { id: 'limitations', label: 'Platform & Limitations', icon: AlertCircle },
+      { id: 'guides', label: 'Troubleshooting Guides', icon: BookOpen },
     ],
   },
 ];

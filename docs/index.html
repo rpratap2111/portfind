@@ -2,19 +2,63 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300ADD8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m4.93 4.93 4.24 4.24'/><path d='m14.83 9.17 4.24-4.24'/><path d='m14.83 14.83 4.24 4.24'/><path d='m9.17 14.83-4.24 4.24'/><circle cx='12' cy='12' r='4'/></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Official documentation and interactive showcase for Portfind — the smart, cross-platform port and process manager with project context, risk tiers, and zero accidental downtime." />
-    <meta name="keywords" content="portfind, port killer, process manager, developer tools, golang, port 3000, kill process safely" />
-    <title>Portfind Docs — The Smart Port &amp; Process Manager</title>
-    
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <title>portfind: find and kill processes on ports, safely</title>
+    <meta name="description" content="Free, open-source port killer for Windows, Linux and macOS. See which project, Docker container and risk level a process has before you kill it." />
+    <link rel="canonical" href="https://portfind.vercel.app/" />
+    <meta name="theme-color" content="#0a0d14" />
+
+    <!-- Apply the saved theme before first paint (the page is pre-rendered dark). -->
+    <script>try{var t=localStorage.getItem('portfind-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+
+    <!-- Icons -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Link previews (Open Graph, X/Twitter) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="portfind" />
+    <meta property="og:url" content="https://portfind.vercel.app/" />
+    <meta property="og:title" content="portfind: know what you're killing" />
+    <meta property="og:description" content="Find and kill the process on any port, and see its project, risk and Docker container first. Free and open source for Windows, Linux and macOS." />
+    <meta property="og:image" content="https://portfind.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="portfind: Know what you're killing. A terminal table of ports with their project, process and risk." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="portfind: know what you're killing" />
+    <meta name="twitter:description" content="Find and kill the process on any port, and see its project, risk and Docker container first." />
+    <meta name="twitter:image" content="https://portfind.vercel.app/og.png" />
+
+    <!-- Structured data for search engines -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "portfind",
+        "description": "Find and kill the process holding a network port, with project context, risk tiers, port-fight detection and Docker awareness.",
+        "url": "https://portfind.vercel.app/",
+        "image": "https://portfind.vercel.app/og.png",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, Linux, macOS",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://opensource.org/licenses/MIT",
+        "downloadUrl": "https://github.com/rpratap2111/portfind/releases/latest",
+        "sameAs": ["https://github.com/rpratap2111/portfind"],
+        "author": { "@type": "Person", "name": "Rudra Pratap", "url": "https://github.com/rpratap2111" }
+      }
+    </script>
+
+    <!-- Fonts: loaded without blocking the first render -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" /></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--app-html--></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
