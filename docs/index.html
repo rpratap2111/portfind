@@ -32,7 +32,17 @@
     <meta name="twitter:description" content="Find and kill the process on any port, and see its project, risk and Docker container first." />
     <meta name="twitter:image" content="https://portfind.vercel.app/og.png" />
 
-    <!-- Structured data for search engines -->
+    <!-- Structured data for search engines. WebSite gives Google the site name
+         shown above results (otherwise it falls back to "Vercel"). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "portfind",
+        "alternateName": ["Portfind", "portfind docs"],
+        "url": "https://portfind.vercel.app/"
+      }
+    </script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
