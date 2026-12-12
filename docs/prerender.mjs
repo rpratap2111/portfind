@@ -34,8 +34,7 @@ const cssLinks = template.match(/<link rel="stylesheet"[^>]*href="\/assets\/[^"]
 if (!cssLinks) throw new Error('prerender: built stylesheet link not found in dist/index.html');
 const themeScript = template.match(/<script>try\{var t=localStorage[\s\S]*?<\/script>/)?.[0];
 if (!themeScript) throw new Error('prerender: theme script not found in dist/index.html');
-const fonts = template.match(/<link rel="preconnect"[\s\S]*?<\/noscript>/)?.[0];
-if (!fonts) throw new Error('prerender: font links not found in dist/index.html');
+const fonts = template.match(/<link rel="preload" as="font"[^>]+>/)?.[0] ?? '';
 
 const esc = (s) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -51,7 +50,7 @@ function page({ url, title, description, body, ld }) {
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
     <link rel="canonical" href="${url}" />
-    <meta name="theme-color" content="#0a0d14" />
+    <meta name="theme-color" content="#101010" />
     ${themeScript}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png" />

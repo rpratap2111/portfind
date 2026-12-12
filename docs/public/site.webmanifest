@@ -4,8 +4,8 @@
   "description": "Find and kill the process on any port, and see its project, risk and Docker container first.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0d14",
-  "theme_color": "#0a0d14",
+  "background_color": "#101010",
+  "theme_color": "#101010",
   "icons": [
     { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" },
     { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" },

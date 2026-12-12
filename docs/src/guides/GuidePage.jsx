@@ -2,7 +2,7 @@
 // ship no React on the client: copy buttons and the theme toggle are wired by
 // the small script in guideScript below.
 import { Fragment } from 'react';
-import { Terminal } from 'lucide-react';
+
 import { guides, guideBySlug, UPDATED } from './guides.js';
 
 const REPO = 'https://github.com/rpratap2111/portfind';
@@ -114,14 +114,12 @@ function Header() {
   return (
     <header className="guide-header">
       <a href="/" className="brand-link">
-        <div className="brand-icon-wrapper">
-          <Terminal size={19} strokeWidth={2.5} />
-        </div>
+        <img src="/favicon.svg" width="30" height="30" alt="" />
         <span>portfind</span>
       </a>
       <nav className="guide-nav" aria-label="Site">
         <a href="/guides/">Guides</a>
-        <a href="/">Docs</a>
+        <a href="/#installation">Docs</a>
         <a href={REPO} target="_blank" rel="noopener noreferrer">
           GitHub
         </a>
@@ -137,7 +135,7 @@ function Footer() {
   return (
     <footer className="guide-footer">
       <p>
-        portfind is free and open source (MIT). <a href="/">Documentation</a> ·{' '}
+        portfind is free and open source (MIT). <a href="/#installation">Documentation</a> ·{' '}
         <a href="/guides/">All guides</a> · <a href={REPO}>GitHub</a> ·{' '}
         <a href={`${REPO}/releases/latest`}>Download</a>
       </p>
