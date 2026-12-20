@@ -18,7 +18,7 @@ func TestContainerMenuText(t *testing.T) {
 	if len(shown) != 1 || hidden != 0 {
 		t.Fatalf("container not offered in the menu: shown=%d hidden=%d", len(shown), hidden)
 	}
-	if got := menuLabel(c); got != "pg — :5432 (shop)\tHIGH" {
+	if got := menuLabel(c); got != ":5432  pg (shop)\tHIGH" {
 		t.Errorf("menuLabel = %q", got)
 	}
 	if got := killLabel(c); got != "Stop container pg…" {

@@ -18,6 +18,13 @@ import (
 // maxPortItems caps the ports listed in the menu; the TUI shows everything.
 const maxPortItems = 12
 
+func listeningPortsLabel(count int) string {
+	if count == 1 {
+		return "1 listening port"
+	}
+	return fmt.Sprintf("%d listening ports", count)
+}
+
 // menuPorts picks the ports to list: only processes portfind could actually
 // kill, most likely targets first (see targetRank), each group by port. It
 // also reports how many ports were left out because they can never be killed
@@ -61,10 +68,10 @@ func targetRank(e inspector.PortEntry) int {
 	}
 }
 
-// menuLabel renders an entry as "node — :3000 (my-app)" with the risk tier
+// menuLabel renders an entry as ":3000  node (my-app)" with the risk tier
 // right-aligned (text after a tab goes in the menu's accelerator column).
 func menuLabel(e inspector.PortEntry) string {
-	s := fmt.Sprintf("%s — :%d", e.Process, e.Port)
+	s := fmt.Sprintf(":%d  %s", e.Port, e.Process)
 	if e.ProjectName != "" {
 		s += " (" + e.ProjectName + ")"
 	}

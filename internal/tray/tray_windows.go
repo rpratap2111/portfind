@@ -24,7 +24,7 @@ import (
 // Each port is a submenu: clicking the port itself does nothing, and killing
 // takes a second, deliberate click on the Kill item beneath its details.
 type slot struct {
-	item                  *systray.MenuItem // "node — :3000 (my-app)   LOW ▸"
+	item                  *systray.MenuItem // ":3000  node (my-app)   LOW ▸"
 	pid, project, command *systray.MenuItem // read-only details
 	killItem              *systray.MenuItem // "Kill node" / "Kill postgres…"
 	entry                 inspector.PortEntry
@@ -40,8 +40,8 @@ type app struct {
 	mu    sync.Mutex // guards slots' entries and the menu items' state
 	slots []*slot
 
-	header, fight, empty, hidden, overflow *systray.MenuItem
-	startup                                *systray.MenuItem // "Start with Windows" checkbox
+	summary, fight, empty, hidden, overflow *systray.MenuItem
+	startup                                 *systray.MenuItem // "Start with Windows" checkbox
 
 	// Updates (see updates_windows.go).
 	updateInfo, updateNow *systray.MenuItem // "vX is available" / "Restart to update"
@@ -88,7 +88,8 @@ func (a *app) onReady(histErr error) {
 	systray.SetIcon(assets.Icon)
 	systray.SetTooltip("portfind")
 
-	a.header = disabledItem("portfind")
+	disabledItem("portfind\t" + displayVersion(a.opts.Version))
+	a.summary = disabledItem("Checking listening ports…")
 	a.fight = hiddenItem()
 	systray.AddSeparator()
 	for i := 0; i < maxPortItems; i++ {
@@ -113,9 +114,10 @@ func (a *app) onReady(histErr error) {
 	a.updateInfo = hiddenItem()
 	a.updateNow = systray.AddMenuItem("Restart to update", "Download the new version, verify it, and restart")
 	a.updateNow.Hide()
-	openTUI := systray.AddMenuItem("Open Terminal UI", "Open portfind in a new terminal window")
+	openTUI := systray.AddMenuItem("Open terminal", "Open portfind in a new terminal window")
 	a.startup = systray.AddMenuItemCheckbox("Start with Windows", "Start the portfind tray icon when you sign in", false)
-	quit := systray.AddMenuItem("Quit", "Close the portfind tray icon")
+	systray.AddSeparator()
+	quit := systray.AddMenuItem("Quit Portfind", "Close the portfind tray icon")
 	go a.watch(openTUI, func() {
 		if err := launchTUI(); err != nil {
 			a.notify("Couldn't open the terminal UI", err.Error(), notifyError)
@@ -128,7 +130,7 @@ func (a *app) onReady(histErr error) {
 	hwnd, err := findTrayWindow()
 	if err == nil {
 		a.hwnd = hwnd
-		err = installClickHook(hwnd, a.refresh)
+		err = installClickHook(hwnd, &a.mu, a.refresh)
 	}
 	if err != nil {
 		// Without the hook the menu still works, but only reflects the scan
@@ -181,7 +183,7 @@ func (a *app) refresh() {
 	defer a.mu.Unlock()
 
 	if err != nil {
-		a.header.SetTitle(escapeMenuText("Scan failed: " + err.Error()))
+		a.summary.SetTitle(escapeMenuText("Scan failed: " + err.Error()))
 		for _, s := range a.slots {
 			s.used = false
 			s.item.Hide()
@@ -193,8 +195,9 @@ func (a *app) refresh() {
 	}
 
 	shown, hidden, overflow := menuPorts(res.Entries, len(a.slots))
-	a.header.SetTitle(fmt.Sprintf("portfind %s · %d listening ports", displayVersion(a.opts.Version), len(res.Entries)))
-	systray.SetTooltip(fmt.Sprintf("portfind: %d listening ports", len(res.Entries)))
+	summary := listeningPortsLabel(len(res.Entries))
+	a.summary.SetTitle(summary)
+	systray.SetTooltip("portfind: " + summary)
 
 	for i, s := range a.slots {
 		if i >= len(shown) {
@@ -212,9 +215,9 @@ func (a *app) refresh() {
 		s.item.Show()
 	}
 
-	setInfo(a.empty, len(shown) == 0, "No ports you can kill right now")
+	setInfo(a.empty, len(shown) == 0, "No manageable ports")
 	setInfo(a.hidden, hidden > 0, fmt.Sprintf("%d system or elevated ports not shown", hidden))
-	setInfo(a.overflow, overflow > 0, fmt.Sprintf("…and %d more (Open Terminal UI to see all)", overflow))
+	setInfo(a.overflow, overflow > 0, fmt.Sprintf("%d more in the terminal", overflow))
 
 	label := ""
 	if a.hist != nil {

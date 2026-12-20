@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"unsafe"
 
@@ -70,27 +71,65 @@ func findTrayWindow() (uintptr, error) {
 // state is enough; NewCallback slots are never freed, so create one.
 var (
 	origWndProc  atomic.Uintptr
-	beforeMenu   atomic.Pointer[func()]
+	trayHook     atomic.Pointer[trayMenuHook]
 	hookCallback = windows.NewCallback(hookWndProc)
 )
 
+type trayMenuHook struct {
+	mu      *sync.Mutex
+	refresh func()
+
+	// Used only on the tray window's thread.
+	open  bool
+	style *menuStyle
+}
+
 // hookWndProc runs on the tray's UI thread for every message to its window.
-// On a click on the icon it calls beforeMenu (which rescans and rebuilds the
-// menu) and then lets systray show the menu as usual.
 func hookWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
-	if msg == systrayCallbackMsg && (lParam == wmLButtonUp || lParam == wmRButtonUp) {
-		if fn := beforeMenu.Load(); fn != nil {
-			(*fn)()
+	hook := trayHook.Load()
+	if hook != nil {
+		if msg == systrayCallbackMsg && (lParam == wmLButtonUp || lParam == wmRButtonUp) {
+			if hook.open {
+				return 0
+			}
+			hook.refresh()
+			// Background update checks can change menu items. Hold those changes
+			// until TrackPopupMenu returns, so the visible rows stay stable.
+			hook.mu.Lock()
+			defer hook.mu.Unlock()
+			hook.open = true
+			hook.style = newMenuStyle()
+			defer func() {
+				hook.style.close()
+				hook.style = nil
+				hook.open = false
+			}()
+		} else if hook.style != nil {
+			switch msg {
+			case 0x0117: // WM_INITMENUPOPUP
+				if lParam>>16 == 0 {
+					hook.style.apply(wParam)
+				}
+			case 0x002c: // WM_MEASUREITEM
+				// Windows owns the struct and keeps it valid during this call.
+				if hook.style.measure(*(**menuMeasureItem)(unsafe.Pointer(&lParam))) {
+					return 1
+				}
+			case 0x002b: // WM_DRAWITEM
+				if hook.style.draw(*(**menuDrawItem)(unsafe.Pointer(&lParam))) {
+					return 1
+				}
+			}
 		}
 	}
 	r, _, _ := procCallWindowProcW.Call(origWndProc.Load(), hwnd, msg, wParam, lParam)
 	return r
 }
 
-// installClickHook subclasses the tray window so fn runs just before the
+// installClickHook subclasses the tray window so refresh runs just before the
 // menu opens. Because the menu is only rebuilt there, it never changes while
 // it is on screen: the item you click is the process you saw.
-func installClickHook(hwnd uintptr, fn func()) error {
+func installClickHook(hwnd uintptr, mu *sync.Mutex, refresh func()) error {
 	for _, p := range []*windows.LazyProc{procGetWindowLongPtrW, procSetWindowLongPtrW, procCallWindowProcW} {
 		if err := p.Find(); err != nil {
 			return err
@@ -102,7 +141,7 @@ func installClickHook(hwnd uintptr, fn func()) error {
 	}
 	// Publish the original procedure before the hook can possibly run.
 	origWndProc.Store(orig)
-	beforeMenu.Store(&fn)
+	trayHook.Store(&trayMenuHook{mu: mu, refresh: refresh})
 	if prev, _, err := procSetWindowLongPtrW.Call(hwnd, gwlpWndProc, hookCallback); prev == 0 {
 		return fmt.Errorf("SetWindowLongPtr: %w", err)
 	}

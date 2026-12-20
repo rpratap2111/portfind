@@ -66,10 +66,10 @@ func TestMenuLabel(t *testing.T) {
 		entry inspector.PortEntry
 		want  string
 	}{
-		{inspector.PortEntry{Process: "node", Port: 3000, ProjectName: "my-app", RiskTier: "LOW"}, "node — :3000 (my-app)\tLOW"},
-		{inspector.PortEntry{Process: "caddy", Port: 8080, RiskTier: "MEDIUM"}, "caddy — :8080\tMEDIUM"},
+		{inspector.PortEntry{Process: "node", Port: 3000, ProjectName: "my-app", RiskTier: "LOW"}, ":3000  node (my-app)\tLOW"},
+		{inspector.PortEntry{Process: "caddy", Port: 8080, RiskTier: "MEDIUM"}, ":8080  caddy\tMEDIUM"},
 		// & would otherwise become a keyboard mnemonic; control chars are flattened.
-		{inspector.PortEntry{Process: "node", Port: 1, ProjectName: "R&D\ttools", RiskTier: "LOW"}, "node — :1 (R&&D tools)\tLOW"},
+		{inspector.PortEntry{Process: "node", Port: 1, ProjectName: "R&D\ttools", RiskTier: "LOW"}, ":1  node (R&&D tools)\tLOW"},
 	}
 	for _, tt := range tests {
 		if got := menuLabel(tt.entry); got != tt.want {
