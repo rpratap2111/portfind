@@ -15,8 +15,11 @@ import (
 	"github.com/rpratap2111/portfind/internal/risk"
 )
 
-// maxPortItems caps the ports listed in the menu; the TUI shows everything.
-const maxPortItems = 12
+// Keep the most useful ports in the main popup, with the rest a submenu away.
+const (
+	quickPortItems = 4
+	maxPortItems   = 12
+)
 
 func listeningPortsLabel(count int) string {
 	if count == 1 {

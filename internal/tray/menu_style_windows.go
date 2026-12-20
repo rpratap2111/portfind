@@ -37,6 +37,10 @@ var (
 	procLoadImage        = modUser32.NewProc("LoadImageW")
 	procDrawIcon         = modUser32.NewProc("DrawIconEx")
 	procDestroyIcon      = modUser32.NewProc("DestroyIcon")
+	procGetClassName     = modUser32.NewProc("GetClassNameW")
+	procGetWindowRect    = modUser32.NewProc("GetWindowRect")
+	procSetWindowRgn     = modUser32.NewProc("SetWindowRgn")
+	procCreateRoundRgn   = modGDI.NewProc("CreateRoundRectRgn")
 
 	procCreateSolidBrush = modGDI.NewProc("CreateSolidBrush")
 	procCreateFont       = modGDI.NewProc("CreateFontW")
@@ -95,7 +99,7 @@ type accessibleMenuName struct {
 type menuRow struct {
 	name                     accessibleMenuName
 	title, trailing, port    string
-	header, separator        bool
+	header, separator, info  bool
 	leading, ending, submenu bool
 }
 
@@ -189,6 +193,7 @@ type menuStyle struct {
 	brush, textFont, smallFont, titleFont, icon uintptr
 	popups                                      map[uintptr]styledPopup
 	items                                       map[uintptr]*menuRow
+	rounded                                     map[uintptr][2]int32
 	pins                                        runtime.Pinner
 }
 
@@ -201,11 +206,12 @@ func newMenuStyle() *menuStyle {
 	m := &menuStyle{
 		palette: trayMenuPalette(trayUsesDarkMode()), dpi: trayMenuDPI(),
 		popups: make(map[uintptr]styledPopup), items: make(map[uintptr]*menuRow),
+		rounded: make(map[uintptr][2]int32),
 	}
 	m.brush, _, _ = procCreateSolidBrush.Call(m.palette.bg)
-	m.textFont = m.font(14, 400)
-	m.smallFont = m.font(13, 400)
-	m.titleFont = m.font(16, 600)
+	m.textFont = m.font(13, 400)
+	m.smallFont = m.font(12, 400)
+	m.titleFont = m.font(15, 600)
 	if m.brush == 0 || m.textFont == 0 || m.smallFont == 0 || m.titleFont == 0 {
 		m.close()
 		return nil
@@ -213,10 +219,45 @@ func newMenuStyle() *menuStyle {
 	// go-winres embeds the same app icon used in Explorer under resource ID 1.
 	var module windows.Handle
 	if windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module) == nil {
-		px := uintptr(m.px(18))
+		px := uintptr(m.px(16))
 		m.icon, _, _ = procLoadImage.Call(uintptr(module), 1, 1, px, px, 0)
 	}
 	return m
+}
+
+func nativePopupWindow(hwnd uintptr) bool {
+	thread, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), nil)
+	if err != nil || thread != windows.GetCurrentThreadId() {
+		return false
+	}
+	var class [16]uint16
+	procGetClassName.Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+	return windows.UTF16ToString(class[:]) == "#32768"
+}
+
+// WM_ENTERIDLE supplies the popup window after Windows has sized it.
+func (m *menuStyle) roundPopup(hwnd uintptr) {
+	if !nativePopupWindow(hwnd) {
+		return
+	}
+	var rect menuRect
+	if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect))); ok == 0 {
+		return
+	}
+	size := [2]int32{rect.right - rect.left, rect.bottom - rect.top}
+	diameter := m.px(20)
+	if size[0] <= diameter || size[1] <= diameter || m.rounded[hwnd] == size {
+		return
+	}
+	region, _, _ := procCreateRoundRgn.Call(0, 0, uintptr(size[0]), uintptr(size[1]), uintptr(diameter), uintptr(diameter))
+	if region == 0 {
+		return
+	}
+	if ok, _, _ := procSetWindowRgn.Call(hwnd, region, 1); ok != 0 {
+		m.rounded[hwnd] = size // Windows takes ownership of the region.
+	} else {
+		procDeleteObject.Call(region)
+	}
 }
 
 func (m *menuStyle) font(size int32, weight uintptr) uintptr {
@@ -267,6 +308,7 @@ func (m *menuStyle) apply(menu uintptr) {
 		row := &menuRow{
 			title: strings.ReplaceAll(title, "&&", "&"), trailing: trailing,
 			header: pos == 0 && title == "portfind", separator: item.kind&menuTypeSeparator != 0,
+			info:    item.state&menuStateDisabled != 0,
 			leading: pos == 0, ending: pos == count-1, submenu: item.subMenu != 0,
 		}
 		accessibleText := row.title
@@ -279,7 +321,7 @@ func (m *menuStyle) apply(menu uintptr) {
 		if trailing != "" {
 			accessibleText += ", " + trailing
 		}
-		if row.submenu && trailing != "" {
+		if row.port != "" && trailing != "" {
 			accessibleText += " risk"
 		}
 		name, _ := windows.UTF16FromString(accessibleText)
@@ -308,6 +350,11 @@ func (m *menuStyle) close() {
 	if m == nil {
 		return
 	}
+	for hwnd := range m.rounded {
+		if nativePopupWindow(hwnd) {
+			procSetWindowRgn.Call(hwnd, 0, 0)
+		}
+	}
 	for menu, popup := range m.popups {
 		for _, change := range popup.rows {
 			original := change.original
@@ -330,11 +377,13 @@ func (m *menuStyle) close() {
 func (m *menuStyle) rowHeight(row *menuRow) int32 {
 	switch {
 	case row.separator:
-		return 9
+		return 7
 	case row.header:
-		return 34
+		return 28
+	case row.info:
+		return 22
 	default:
-		return 31
+		return 25
 	}
 }
 
@@ -349,12 +398,12 @@ func (m *menuStyle) measure(item *menuMeasureItem) bool {
 	}
 	height := m.rowHeight(row)
 	if row.leading {
-		height += 6
+		height += 5
 	}
 	if row.ending {
-		height += 6
+		height += 5
 	}
-	item.width = uint32(m.px(298))
+	item.width = uint32(m.px(238))
 	item.height = uint32(m.px(height))
 	return true
 }
@@ -382,10 +431,10 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 	defer procRestoreDC.Call(dc, saved)
 
 	if row.leading {
-		rect.top += m.px(6)
+		rect.top += m.px(5)
 	}
 	if row.ending {
-		rect.bottom -= m.px(6)
+		rect.bottom -= m.px(5)
 	}
 	if row.separator {
 		line := rect.inset(m.px(11), 0)
@@ -401,31 +450,35 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 		m.round(dc, rect.inset(m.px(5), m.px(1)), colors.hover)
 	}
 
-	text := rect.inset(m.px(23), 0)
+	text := rect.inset(m.px(17), 0)
 	// Windows supplies a separate area on the right for the native submenu arrow.
-	text.right -= m.px(5)
+	text.right -= m.px(3)
 	if row.trailing != "" {
 		label := text
-		label.left = label.right - m.px(70)
-		text.right = label.left - m.px(6)
+		label.left = label.right - m.px(56)
+		text.right = label.left - m.px(5)
+		value := row.trailing
 		trailingColor := colors.muted
-		switch row.trailing {
+		switch value {
 		case "LOW":
+			value = "Low"
 			trailingColor = colors.low
 		case "MEDIUM":
+			value = "Medium"
 			trailingColor = colors.medium
 		case "HIGH":
+			value = "High"
 			trailingColor = colors.high
 		}
-		m.text(dc, label, row.trailing, m.smallFont, trailingColor, true)
+		m.text(dc, label, value, m.smallFont, trailingColor, true)
 	}
 	if row.header {
 		color, font = colors.text, m.titleFont
 		if m.icon != 0 {
-			size := m.px(18)
+			size := m.px(16)
 			y := (rect.top + rect.bottom - size) / 2
 			procDrawIcon.Call(dc, uintptr(text.left), uintptr(y), m.icon, uintptr(size), uintptr(size), 0, 0, 3)
-			text.left += m.px(27)
+			text.left += m.px(23)
 		}
 	}
 	if row.submenu && colors.dark {
@@ -437,7 +490,7 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 	}
 	if row.port != "" {
 		port := text
-		port.right = port.left + m.px(55)
+		port.right = port.left + m.px(43)
 		text.left = port.right + m.px(5)
 		portColor := colors.muted
 		if item.state&odsSelected != 0 {
@@ -447,7 +500,7 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 	}
 	if item.state&odsChecked != 0 {
 		check := rect
-		check.left += m.px(7)
+		check.left += m.px(4)
 		check.right = text.left
 		m.text(dc, check, "✓", m.smallFont, colors.accent, false)
 	}

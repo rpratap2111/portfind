@@ -110,6 +110,10 @@ func hookWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				if lParam>>16 == 0 {
 					hook.style.apply(wParam)
 				}
+			case 0x0121: // WM_ENTERIDLE
+				if wParam == 2 { // MSGF_MENU
+					hook.style.roundPopup(lParam)
+				}
 			case 0x002c: // WM_MEASUREITEM
 				// Windows owns the struct and keeps it valid during this call.
 				if hook.style.measure(*(**menuMeasureItem)(unsafe.Pointer(&lParam))) {

@@ -39,8 +39,8 @@ type app struct {
 	mu    sync.Mutex // guards slots' entries and the menu items' state
 	slots []*slot
 
-	summary, fight, empty, hidden, overflow *systray.MenuItem
-	startup                                 *systray.MenuItem // "Start with Windows" checkbox
+	summary, fight, more, empty, overflow *systray.MenuItem
+	startup                               *systray.MenuItem // "Start with Windows" checkbox
 
 	// Updates (see updates_windows.go).
 	updateInfo, updateNow *systray.MenuItem // "vX is available" / "Restart to update"
@@ -91,9 +91,18 @@ func (a *app) onReady(histErr error) {
 	a.fight = hiddenItem()
 	systray.AddSeparator()
 	for i := 0; i < maxPortItems; i++ {
+		var item *systray.MenuItem
+		if i < quickPortItems {
+			item = systray.AddMenuItem("", "")
+		} else {
+			if a.more == nil {
+				a.more = systray.AddMenuItem("More ports", "Show additional listening ports")
+			}
+			item = a.more.AddSubMenuItem("", "")
+		}
 		// Sub-items must be added while the parent is visible (systray
 		// converts it to a submenu then); hiding keeps the submenu attached.
-		s := &slot{item: systray.AddMenuItem("", "")}
+		s := &slot{item: item}
 		s.pid = s.item.AddSubMenuItem("", "")
 		s.project = s.item.AddSubMenuItem("", "")
 		s.command = s.item.AddSubMenuItem("", "")
@@ -105,8 +114,8 @@ func (a *app) onReady(histErr error) {
 		a.slots = append(a.slots, s)
 		go a.watchSlot(s)
 	}
+	a.more.Hide()
 	a.empty = hiddenItem()
-	a.hidden = hiddenItem()
 	a.overflow = hiddenItem()
 	systray.AddSeparator()
 	a.updateInfo = hiddenItem()
@@ -193,7 +202,7 @@ func (a *app) refresh() {
 			s.used = false
 			s.item.Hide()
 		}
-		for _, item := range []*systray.MenuItem{a.fight, a.empty, a.hidden, a.overflow} {
+		for _, item := range []*systray.MenuItem{a.fight, a.more, a.empty, a.overflow} {
 			item.Hide()
 		}
 		return
@@ -201,7 +210,11 @@ func (a *app) refresh() {
 
 	shown, hidden, overflow := menuPorts(res.Entries, len(a.slots))
 	summary := listeningPortsLabel(len(res.Entries))
-	a.summary.SetTitle(summary)
+	if hidden > 0 {
+		a.summary.SetTitle(fmt.Sprintf("%s · %d hidden", summary, hidden))
+	} else {
+		a.summary.SetTitle(summary)
+	}
 	systray.SetTooltip("portfind: " + summary)
 
 	for i, s := range a.slots {
@@ -220,8 +233,13 @@ func (a *app) refresh() {
 		s.item.Show()
 	}
 
+	if count := len(shown) - quickPortItems; count > 0 {
+		a.more.SetTitle(fmt.Sprintf("More ports\t%d", count))
+		a.more.Show()
+	} else {
+		a.more.Hide()
+	}
 	setInfo(a.empty, len(shown) == 0, "No manageable ports")
-	setInfo(a.hidden, hidden > 0, fmt.Sprintf("%d system or elevated ports not shown", hidden))
 	setInfo(a.overflow, overflow > 0, fmt.Sprintf("%d more in the terminal", overflow))
 
 	label := ""

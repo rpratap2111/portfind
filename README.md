@@ -330,29 +330,30 @@ portfind talks to the engine's local API directly (the named pipe on Windows, th
 
 ### Tray Icon (Windows)
 
-Press `Win`, search **portfind** and open it (or run `portfind-tray`). An icon appears in the notification area. On Windows 11 it may start in the `^` overflow; drag it onto the taskbar to keep it visible. Click the icon and portfind rescans, then lists the ports you're most likely to want back, dev servers first. Each port opens a submenu with its details and a separate **Kill** item, so a stray click on a port never kills anything:
+Press `Win`, search **portfind** and open it (or run `portfind-tray`). An icon appears in the notification area. On Windows 11 it may start in the `^` overflow; drag it onto the taskbar to keep it visible. Click the icon to rescan. The menu shows the first four ports, with dev servers first. **More ports** shows additional entries, and **Open terminal** shows the full list. Each port opens a submenu with details and a separate **Kill** action.
 
 ```
-portfind v1.3.0 · 40 listening ports
-──────────────────────────────────────────────
-python — :8899 (git-only-repo)        LOW    ▸ ┌──────────────────────────────────┐
-mystery-daemon — :9300 (fixtures)     MEDIUM ▸ │ PID 12528 · running 4s · LOW risk │
-…                                              │ Project: git-only-repo            │
-20 system or elevated ports not shown          │ "…\python.exe" -m http.server 8899│
-…and 8 more (Open Terminal UI to see all)      │ Kill python                       │
-──────────────────────────────────────────────  └──────────────────────────────────┘
-portfind v1.4.0 is available                     (only when there's an update)
-Restart to update
-Open Terminal UI
+portfind
+10 listening ports · 4 hidden
+────────────────────────────────────────
+:8899  python (git-only-repo)       Low ▸
+:9300  mystery-daemon (fixtures) Medium ▸
+:9400  node                         Low ▸
+:9500  worker                    Medium ▸
+More ports                           2 ▸
+────────────────────────────────────────
+Open terminal
+Check for updates
 ✓ Start with Windows
-Quit
+────────────────────────────────────────
+Quit Portfind
 ```
 
 - **Kill** on a LOW process kills it straight away, and a notification confirms it.
 - **Kill…** on a MEDIUM or HIGH process asks first, in a dialog showing the project, PID, uptime and command. **No** is the default button.
 - Ports that can never be killed (core Windows processes) or that Windows won't let you touch without admin rights aren't listed. The menu says how many were left out.
 - If a port-fight is in progress, a `⚡` line says so.
-- **Open Terminal UI** opens `portfind` in a new terminal window.
+- **Open terminal** opens `portfind` in a new terminal window.
 - The tray checks GitHub shortly after startup, every 15 minutes while running, and when you open the menu if the last check was at least two minutes ago. Choose **Check for updates** to check on demand. When a new release is found, Portfind shows a notification and offers **Restart to update**. That action downloads the release, verifies its checksum, updates both programs, and restarts the tray.
 - **Start with Windows** starts the tray icon when you sign in. Click it again to turn it off, or use Task Manager's Startup apps. It needs no admin rights, and the uninstaller turns it off.
 
