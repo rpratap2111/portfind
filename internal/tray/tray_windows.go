@@ -5,7 +5,6 @@ package tray
 import (
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/getlantern/systray"
@@ -46,8 +45,7 @@ type app struct {
 	// Updates (see updates_windows.go).
 	updateInfo, updateNow *systray.MenuItem // "vX is available" / "Restart to update"
 	latest                string            // newer release found by the last check
-	lastCheck             atomic.Int64      // unix time of the last successful check
-	checking              atomic.Bool       // a check is in flight
+	updateCheck           updateCheckState
 	updating              bool
 	restart               *RestartError // set when an update installed; Run returns it
 }
@@ -115,6 +113,10 @@ func (a *app) onReady(histErr error) {
 	a.updateNow = systray.AddMenuItem("Restart to update", "Download the new version, verify it, and restart")
 	a.updateNow.Hide()
 	openTUI := systray.AddMenuItem("Open terminal", "Open portfind in a new terminal window")
+	if a.canCheckForUpdates() {
+		checkUpdate := systray.AddMenuItem("Check for updates", "Look for the latest Portfind release on GitHub")
+		go a.watch(checkUpdate, func() { a.checkOnce(true) })
+	}
 	a.startup = systray.AddMenuItemCheckbox("Start with Windows", "Start the portfind tray icon when you sign in", false)
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit Portfind", "Close the portfind tray icon")
@@ -130,7 +132,10 @@ func (a *app) onReady(histErr error) {
 	hwnd, err := findTrayWindow()
 	if err == nil {
 		a.hwnd = hwnd
-		err = installClickHook(hwnd, &a.mu, a.refresh)
+		err = installClickHook(hwnd, &a.mu, func() {
+			a.refresh()
+			go a.checkOnce(false)
+		})
 	}
 	if err != nil {
 		// Without the hook the menu still works, but only reflects the scan
@@ -230,7 +235,6 @@ func (a *app) refresh() {
 	}
 	setInfo(a.fight, label != "", escapeMenuText(label))
 	a.syncStartupCheck()
-	a.checkIfStale()
 }
 
 // syncStartupCheck makes the checkbox match the registry, which the user can

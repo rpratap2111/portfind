@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/getlantern/systray"
@@ -16,12 +17,41 @@ import (
 
 const (
 	firstUpdateCheck = 30 * time.Second // let sign-in settle first
-	updateCheckEvery = 6 * time.Hour
-	// Opening the menu also triggers a check if the last successful one is
-	// older than this, so a new release shows up soon after it's published
-	// rather than up to updateCheckEvery later.
-	recheckOnOpen = 15 * time.Minute
+	updateCheckEvery = 15 * time.Minute
+	recheckOnOpen    = 2 * time.Minute
 )
+
+// Automatic checks share a cooldown even if GitHub is unreachable. A manual
+// check bypasses the cooldown or requests feedback from the check in flight.
+type updateCheckState struct {
+	mu          sync.Mutex
+	lastStarted time.Time
+	running     bool
+	requested   bool
+}
+
+func (s *updateCheckState) start(now time.Time, manual bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		s.requested = s.requested || manual
+		return false
+	}
+	if !manual && now.Sub(s.lastStarted) < recheckOnOpen {
+		return false
+	}
+	s.lastStarted = now
+	s.running, s.requested = true, manual
+	return true
+}
+
+func (s *updateCheckState) finish() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	requested := s.requested
+	s.running, s.requested = false, false
+	return requested
+}
 
 // RestartError is returned by Run after "Restart to update" installed a new
 // version: the caller should start Path with Args.
@@ -59,57 +89,63 @@ func (a *app) updater() (*update.Updater, error) {
 // checkForUpdates looks for a newer release shortly after start and then
 // periodically. Development builds never check.
 func (a *app) checkForUpdates() {
-	if a.opts.Version == "dev" || a.opts.Version == "" {
+	if !a.canCheckForUpdates() {
 		return
 	}
 	time.Sleep(firstUpdateCheck)
 	for {
-		a.checkOnce()
+		a.checkOnce(false)
 		time.Sleep(updateCheckEvery)
 	}
 }
 
-// checkIfStale starts a background check when the menu is opened and the last
-// successful check is older than recheckOnOpen. It never blocks the menu; the
-// result shows as a notification and in the menu the next time it opens.
-func (a *app) checkIfStale() {
-	if a.opts.Version == "dev" || a.opts.Version == "" {
-		return
-	}
-	if time.Since(time.Unix(a.lastCheck.Load(), 0)) >= recheckOnOpen {
-		go a.checkOnce()
-	}
+func (a *app) canCheckForUpdates() bool {
+	return a.opts.Version != "dev" && a.opts.Version != ""
 }
 
-func (a *app) checkOnce() {
-	if !a.checking.CompareAndSwap(false, true) {
-		return // a check is already in flight
+func (a *app) checkOnce(manual bool) {
+	if !a.canCheckForUpdates() || !a.updateCheck.start(time.Now(), manual) {
+		return
 	}
-	defer a.checking.Store(false)
+	if manual {
+		a.mu.Lock()
+		if a.latest == "" && !a.updating {
+			a.updateInfo.SetTitle("Checking for updates…")
+			a.updateInfo.Show()
+		}
+		a.mu.Unlock()
+	}
 
 	u, err := update.New(a.opts.Version)
-	if err != nil {
-		a.showUpdateProblem(err)
-		return
+	var latest string
+	var newer bool
+	if err == nil {
+		latest, newer, err = u.Check()
 	}
-	latest, newer, err := u.Check()
-	if err != nil {
-		// Usually just offline. Say so in the menu rather than with a toast
-		// every six hours; the next check may well succeed.
-		a.showUpdateProblem(err)
-		return
-	}
-	a.lastCheck.Store(time.Now().Unix())
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	reportResult := a.updateCheck.finish()
 	if a.updating {
+		return
+	}
+	if err != nil {
+		if a.latest == "" {
+			a.updateInfo.SetTitle(escapeMenuText("Couldn't check for updates: " + truncate(err.Error(), 60)))
+			a.updateInfo.Show()
+		}
+		if reportResult {
+			go a.notify("Couldn't check for updates", err.Error(), notifyWarning)
+		}
 		return
 	}
 	if !newer {
 		a.latest = ""
 		a.updateInfo.Hide()
 		a.updateNow.Hide()
+		if reportResult {
+			go a.notify("Portfind is up to date", "You're running "+displayVersion(a.opts.Version)+".", notifyInfo)
+		}
 		return
 	}
 	announce := a.latest != latest
@@ -119,21 +155,9 @@ func (a *app) checkOnce() {
 	a.updateNow.SetTitle("Restart to update")
 	a.updateNow.Enable()
 	a.updateNow.Show()
-	if announce {
+	if announce || reportResult {
 		go a.notify("portfind "+latest+" is available", "Click the tray icon, then Restart to update.", notifyInfo)
 	}
-}
-
-// showUpdateProblem notes a failed background check in the menu, unless an
-// update is already on offer.
-func (a *app) showUpdateProblem(err error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.latest != "" || a.updating {
-		return
-	}
-	a.updateInfo.SetTitle(escapeMenuText("Couldn't check for updates: " + truncate(err.Error(), 60)))
-	a.updateInfo.Show()
 }
 
 // installUpdate runs when "Restart to update" is clicked: it installs the new
