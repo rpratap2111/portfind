@@ -35,6 +35,9 @@ if (!cssLinks) throw new Error('prerender: built stylesheet link not found in di
 const themeScript = template.match(/<script>try\{var t=localStorage[\s\S]*?<\/script>/)?.[0];
 if (!themeScript) throw new Error('prerender: theme script not found in dist/index.html');
 const fonts = template.match(/<link rel="preload" as="font"[^>]+>/)?.[0] ?? '';
+const socialImage = template.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+if (!socialImage) throw new Error('prerender: social image not found in dist/index.html');
+const socialImageTags = template.match(/<meta (?:property="og:image(?::[^"]+)?"|name="twitter:image(?::alt)?")[^>]*>/g);
 
 const esc = (s) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -61,13 +64,10 @@ function page({ url, title, description, body, ld }) {
     <meta property="og:url" content="${url}" />
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(description)}" />
-    <meta property="og:image" content="${SITE}/og.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${esc(title)}" />
     <meta name="twitter:description" content="${esc(description)}" />
-    <meta name="twitter:image" content="${SITE}/og.png" />
+    ${socialImageTags.join('\n    ')}
     ${ld.map((o) => `<script type="application/ld+json">${ldJson(o)}</script>`).join('\n    ')}
     ${fonts}
     ${cssLinks.join('\n    ')}
@@ -101,7 +101,7 @@ for (const g of guides) {
         headline: g.title,
         description: g.description,
         url,
-        image: `${SITE}/og.png`,
+        image: socialImage,
         dateModified: UPDATED,
         author: { '@type': 'Person', name: 'Rudra Pratap', url: 'https://github.com/rpratap2111' },
         publisher: { '@type': 'Organization', name: 'portfind', url: `${SITE}/` },
