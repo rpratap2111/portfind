@@ -39,6 +39,8 @@ var (
 	procDestroyIcon      = modUser32.NewProc("DestroyIcon")
 	procGetClassName     = modUser32.NewProc("GetClassNameW")
 	procGetWindowRect    = modUser32.NewProc("GetWindowRect")
+	procGetClientRect    = modUser32.NewProc("GetClientRect")
+	procClientToScreen   = modUser32.NewProc("ClientToScreen")
 	procSetWindowRgn     = modUser32.NewProc("SetWindowRgn")
 	procCreateRoundRgn   = modGDI.NewProc("CreateRoundRectRgn")
 
@@ -53,6 +55,7 @@ var (
 	procSetTextColor     = modGDI.NewProc("SetTextColor")
 	procSetBkMode        = modGDI.NewProc("SetBkMode")
 	procRoundRect        = modGDI.NewProc("RoundRect")
+	procExcludeClipRect  = modGDI.NewProc("ExcludeClipRect")
 )
 
 type menuInfo struct {
@@ -83,6 +86,7 @@ type menuDrawItem struct {
 	data                                          uintptr
 }
 
+type menuPoint struct{ x, y int32 }
 type menuRect struct{ left, top, right, bottom int32 }
 
 func (r menuRect) inset(x, y int32) menuRect {
@@ -116,7 +120,6 @@ type styledPopup struct {
 type menuPalette struct {
 	bg, text, muted, hover, line, accent uintptr
 	low, medium, high                    uintptr
-	dark                                 bool
 }
 
 func menuRGB(rgb uint32) uintptr {
@@ -129,7 +132,7 @@ func trayMenuPalette(dark bool) menuPalette {
 		return menuPalette{
 			bg: menuRGB(0x202020), text: menuRGB(0xf5f3ef), muted: menuRGB(0xb9b5b0),
 			hover: menuRGB(0x383430), line: menuRGB(0x45413e), accent: menuRGB(0xff874d),
-			low: menuRGB(0x86d5a6), medium: menuRGB(0xecc071), high: menuRGB(0xff968a), dark: true,
+			low: menuRGB(0x86d5a6), medium: menuRGB(0xecc071), high: menuRGB(0xff968a),
 		}
 	}
 	return menuPalette{
@@ -173,7 +176,7 @@ func trayUsesDarkMode() bool {
 }
 
 func trayMenuDPI() int32 {
-	var point struct{ x, y int32 }
+	var point menuPoint
 	if procGetDPIForWindow.Find() == nil {
 		if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&point))); ok != 0 {
 			packed := uintptr(uint64(uint32(point.x)) | uint64(uint32(point.y))<<32)
@@ -193,7 +196,7 @@ type menuStyle struct {
 	brush, textFont, smallFont, titleFont, icon uintptr
 	popups                                      map[uintptr]styledPopup
 	items                                       map[uintptr]*menuRow
-	rounded                                     map[uintptr][2]int32
+	rounded                                     map[uintptr]menuRect
 	pins                                        runtime.Pinner
 }
 
@@ -206,7 +209,7 @@ func newMenuStyle() *menuStyle {
 	m := &menuStyle{
 		palette: trayMenuPalette(trayUsesDarkMode()), dpi: trayMenuDPI(),
 		popups: make(map[uintptr]styledPopup), items: make(map[uintptr]*menuRow),
-		rounded: make(map[uintptr][2]int32),
+		rounded: make(map[uintptr]menuRect),
 	}
 	m.brush, _, _ = procCreateSolidBrush.Call(m.palette.bg)
 	m.textFont = m.font(13, 400)
@@ -240,21 +243,39 @@ func (m *menuStyle) roundPopup(hwnd uintptr) {
 	if !nativePopupWindow(hwnd) {
 		return
 	}
-	var rect menuRect
-	if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rect))); ok == 0 {
+	var window, client menuRect
+	var origin menuPoint
+	if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&window))); ok == 0 {
 		return
 	}
-	size := [2]int32{rect.right - rect.left, rect.bottom - rect.top}
+	if ok, _, _ := procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&client))); ok == 0 {
+		return
+	}
+	if ok, _, _ := procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&origin))); ok == 0 {
+		return
+	}
+	// Clip to the client area to remove the old raised frame. Some Windows
+	// themes draw the frame's edge in the client area, so keep a pixel inset.
+	left, top := origin.x-window.left, origin.y-window.top
+	bounds := menuRect{
+		left:   max(1, left),
+		top:    max(1, top),
+		right:  min(window.right-window.left-1, left+client.right),
+		bottom: min(window.bottom-window.top-1, top+client.bottom),
+	}
 	diameter := m.px(20)
-	if size[0] <= diameter || size[1] <= diameter || m.rounded[hwnd] == size {
+	if bounds.right-bounds.left <= diameter || bounds.bottom-bounds.top <= diameter || m.rounded[hwnd] == bounds {
 		return
 	}
-	region, _, _ := procCreateRoundRgn.Call(0, 0, uintptr(size[0]), uintptr(size[1]), uintptr(diameter), uintptr(diameter))
+	region, _, _ := procCreateRoundRgn.Call(
+		uintptr(bounds.left), uintptr(bounds.top), uintptr(bounds.right), uintptr(bounds.bottom),
+		uintptr(diameter), uintptr(diameter),
+	)
 	if region == 0 {
 		return
 	}
 	if ok, _, _ := procSetWindowRgn.Call(hwnd, region, 1); ok != 0 {
-		m.rounded[hwnd] = size // Windows takes ownership of the region.
+		m.rounded[hwnd] = bounds // Windows takes ownership of the region.
 	} else {
 		procDeleteObject.Call(region)
 	}
@@ -428,7 +449,15 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 	if saved == 0 {
 		return true
 	}
-	defer procRestoreDC.Call(dc, saved)
+	defer func() {
+		procRestoreDC.Call(dc, saved)
+		if row.submenu {
+			// Windows draws its own submenu arrow after WM_DRAWITEM. Exclude
+			// only the arrow gutter so it can't draw a second one over ours.
+			area := item.rect
+			procExcludeClipRect.Call(dc, uintptr(area.right-m.px(22)), uintptr(area.top), uintptr(area.right), uintptr(area.bottom))
+		}
+	}()
 
 	if row.leading {
 		rect.top += m.px(5)
@@ -451,7 +480,7 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 	}
 
 	text := rect.inset(m.px(17), 0)
-	// Windows supplies a separate area on the right for the native submenu arrow.
+	// Keep labels clear of the submenu chevron.
 	text.right -= m.px(3)
 	if row.trailing != "" {
 		label := text
@@ -481,10 +510,9 @@ func (m *menuStyle) draw(item *menuDrawItem) bool {
 			text.left += m.px(23)
 		}
 	}
-	if row.submenu && colors.dark {
-		// Legacy popup arrows can be dark even when the app uses a dark theme.
+	if row.submenu {
 		arrow := rect
-		arrow.right -= m.px(3)
+		arrow.right -= m.px(7)
 		arrow.left = arrow.right - m.px(10)
 		m.text(dc, arrow, "›", m.titleFont, colors.muted, true)
 	}
