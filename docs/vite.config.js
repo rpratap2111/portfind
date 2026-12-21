@@ -1,5 +1,21 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import downloads from './api/downloads.js'
+
+function serveDownloads(server) {
+  server.middlewares.use((req, res, next) => {
+    if (req.url?.split('?')[0] === '/api/downloads') {
+      return downloads(req, res)
+    }
+    next()
+  })
+}
+
+const downloadAPI = {
+  name: 'download-api',
+  configureServer: serveDownloads,
+  configurePreviewServer: serveDownloads,
+}
 
 // The production build writes /guides/ as static pages. Render the same
 // components on demand in development so these links also work under Vite.
@@ -29,5 +45,5 @@ const guidePreview = {
 }
 
 export default defineConfig({
-  plugins: [react(), guidePreview],
+  plugins: [react(), guidePreview, downloadAPI],
 })

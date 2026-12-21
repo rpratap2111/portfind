@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Terminal } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Terminal } from 'lucide-react';
 import { WindowsIcon, AppleIcon, LinuxIcon, GoIcon } from './Icons';
 import CodeBlock from './CodeBlock';
 
@@ -32,14 +32,37 @@ const tabs = [
 
 export default function InstallTabs() {
   const [current, setCurrent] = useState(tabs[0]);
+  const [downloads, setDownloads] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/downloads', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (Number.isSafeInteger(data?.total) && data.total >= 0) setDownloads(data.total);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const count = downloads?.toLocaleString('en');
   return (
     <div className="install-card" id="install-tabs-card">
-      <div className="install-tabs" role="group" aria-label="Installation method">
-        {tabs.map(tab => (
-          <button key={tab.id} aria-pressed={current === tab} id={`tab-btn-${tab.id}`} onClick={() => setCurrent(tab)}>
-            <tab.icon size={17} />{tab.label}
-          </button>
-        ))}
+      <div className="install-toolbar">
+        <div className="install-tabs" role="group" aria-label="Installation method">
+          {tabs.map(tab => (
+            <button key={tab.id} aria-pressed={current === tab} id={`tab-btn-${tab.id}`} onClick={() => setCurrent(tab)}>
+              <tab.icon size={17} />{tab.label}
+            </button>
+          ))}
+        </div>
+        {count !== undefined && (
+          <a className="install-downloads" href="https://github.com/rpratap2111/portfind/releases"
+            title="Binary package downloads across all GitHub releases">
+            <Download size={15} aria-hidden="true" />
+            <span><strong>{count}</strong> GitHub {downloads === 1 ? 'download' : 'downloads'}</span>
+          </a>
+        )}
       </div>
       <CodeBlock key={current.id} title={current.shell} code={current.command} idPrefix="install" />
       <p>{current.note}</p>

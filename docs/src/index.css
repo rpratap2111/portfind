@@ -289,7 +289,26 @@ h1, h2, h3 { line-height: 1.2; letter-spacing: -.035em; font-weight: 620; }
 .doc-section :not(pre) > code { font-size: .89em; color: var(--text-primary); background: var(--bg-tertiary); padding: .1em .3em; border-radius: 4px; overflow-wrap: anywhere; }
 .install-card { margin: 22px 0; }
 .install-card p { font-size: 14px; }
-.install-tabs { border-bottom: 1px solid var(--border-medium); flex-wrap: wrap; row-gap: 0; }
+.install-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  border-bottom: 1px solid var(--border-medium);
+}
+.install-tabs { flex-wrap: wrap; row-gap: 0; }
+.install-downloads {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  min-height: 36px;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.install-downloads strong { font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.install-downloads:hover { color: var(--accent); }
 summary { cursor: pointer; margin: 16px 0; font-size: 15px; font-weight: 550; }
 .reference-list { margin: 24px 0; }
 .reference-list > div { display: grid; grid-template-columns: 24% 1fr; padding: 14px 0; border-bottom: 1px solid var(--border-subtle); }
