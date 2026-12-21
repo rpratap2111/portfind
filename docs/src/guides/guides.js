@@ -5,6 +5,8 @@
 // Each section may have: p (paragraphs), code (blocks), list (bullets),
 // table ({ head, rows }), note (a highlighted tip).
 
+// A guide edited since UPDATED sets its own `updated`; it's shown on the page
+// and used for the sitemap, so change it only when the content changes.
 export const UPDATED = '2026-10-08';
 
 const portfindWindows = 'irm https://raw.githubusercontent.com/rpratap2111/portfind/main/install.ps1 | iex';
@@ -217,15 +219,25 @@ export const guides = [
 
   {
     slug: 'fix-eaddrinuse-address-already-in-use',
-    title: 'Fix "Error: listen EADDRINUSE: address already in use" in Node.js',
-    metaTitle: 'Fix EADDRINUSE: address already in use (Node.js)',
+    updated: '2026-12-21',
+    title: 'Fix "Error: listen EADDRINUSE: address already in use :::3000" in Node.js',
+    metaTitle: 'Fix "Error: listen EADDRINUSE: address already in use :::3000"',
     description:
-      'What "listen EADDRINUSE: address already in use :::3000" means in Node.js, how to free the port on Windows, macOS and Linux, and how to stop it coming back.',
+      'Copy one command to free the port on Windows, macOS or Linux, or start Node.js on another one. Works for :::3000, :::3001, :::5000, :::8080 and any other port.',
     intro: [
-      'Your Node.js app crashed on start with an error like this:',
+      'Your Node.js app can\'t start because another process is already using its port, usually an earlier copy of the same app. The number at the end of the error is the port:',
     ],
     introCode: { title: 'error', code: 'Error: listen EADDRINUSE: address already in use :::3000\n    at Server.setupListenHandle [as _listen2] (node:net:1872:16)\n  code: \'EADDRINUSE\',\n  port: 3000' },
     sections: [
+      {
+        heading: 'Fix 1: free the port',
+        p: ['Stop the process that is using the port, then start your app again. Replace `3000` with the port in your error:'],
+        code: [
+          { title: 'Windows (PowerShell)', code: 'Get-NetTCPConnection -LocalPort 3000 -State Listen |\n  ForEach-Object { Stop-Process -Id $_.OwningProcess }' },
+          { title: 'macOS / Linux', code: 'kill $(lsof -t -iTCP:3000 -sTCP:LISTEN)' },
+        ],
+        note: 'These stop whatever is on the port without asking. Detailed, step-by-step versions: [Windows](/guides/kill-process-on-port-windows/), [macOS](/guides/kill-process-on-port-mac/), [Linux](/guides/kill-process-on-port-linux/).',
+      },
       {
         heading: 'What it means',
         p: [
@@ -239,13 +251,16 @@ export const guides = [
         ],
       },
       {
-        heading: 'Fix 1: free the port',
-        p: ['Find the process on the port and stop it. If it is an old copy of your app, that is all you need.'],
-        code: [
-          { title: 'Windows (PowerShell)', code: 'Get-NetTCPConnection -LocalPort 3000 -State Listen |\n  ForEach-Object { Stop-Process -Id $_.OwningProcess }' },
-          { title: 'macOS / Linux', code: 'kill $(lsof -t -iTCP:3000 -sTCP:LISTEN)' },
-        ],
-        note: 'These stop whatever is on the port without asking. Detailed, step-by-step versions: [Windows](/guides/kill-process-on-port-windows/), [macOS](/guides/kill-process-on-port-mac/), [Linux](/guides/kill-process-on-port-linux/).',
+        heading: 'What is usually on ports 3000, 3001, 5000 and 8080',
+        table: {
+          head: ['Error ends with', 'Likely cause', 'What to do'],
+          rows: [
+            ['`:::3000`', 'An old copy of your app, or another React, Next.js or Express project', 'Free the port (Fix 1)'],
+            ['`:::3001`', 'A second dev server: Next.js moves to 3001 by itself when 3000 is busy', 'Check port 3000 too; you may have two old copies running'],
+            ['`:::5000`', 'On a Mac, AirPlay Receiver (shown as `ControlCenter`)', '[Turn AirPlay Receiver off](/guides/kill-process-on-port-mac/#ports-5000-and-7000-airplay-receiver) or use another port; don\'t kill it'],
+            ['`:::8080`', 'A Java server such as Tomcat or Spring Boot, a proxy, or a Docker container', 'Check what it is before stopping it. For a container, see [Docker port already allocated](/guides/docker-port-already-allocated/)'],
+          ],
+        },
       },
       {
         heading: 'Fix 2: use another port',
@@ -280,14 +295,15 @@ export const guides = [
 
   {
     slug: 'docker-port-already-allocated',
-    title: 'Fix Docker "port is already allocated" and "address already in use"',
-    metaTitle: 'Fix Docker: port is already allocated',
+    updated: '2026-12-21',
+    title: 'Fix Docker "port is already allocated" and "ports are not available"',
+    metaTitle: 'Fix Docker "port is already allocated" / "not available"',
     description:
-      'Why docker run and docker compose fail with "Bind for 0.0.0.0:5432 failed: port is already allocated", how to find what holds the port, and how to fix it.',
+      'Fix "Bind for 0.0.0.0:5432 failed: port is already allocated" and "Ports are not available: exposing port TCP": find what holds the port, then free or change it.',
     intro: ['`docker run -p` or `docker compose up` failed with one of these errors:'],
     introCode: {
       title: 'errors',
-      code: 'Bind for 0.0.0.0:5432 failed: port is already allocated\n\nlisten tcp4 0.0.0.0:5432: bind: address already in use',
+      code: 'Bind for 0.0.0.0:5432 failed: port is already allocated\n\nlisten tcp4 0.0.0.0:5432: bind: address already in use\n\nError response from daemon: Ports are not available: exposing port TCP 0.0.0.0:5432 -> 127.0.0.1:0: listen tcp 0.0.0.0:5432: bind: ...',
     },
     sections: [
       {
@@ -297,6 +313,7 @@ export const guides = [
           rows: [
             ['port is already allocated', 'Another **container** publishes the same host port.'],
             ['bind: address already in use', 'A program on your **machine** (not in Docker), for example a locally installed PostgreSQL.'],
+            ['Ports are not available: exposing port TCP', 'Docker Desktop couldn\'t open the port on your machine. The end of the message says why; [see below](#ports-are-not-available-exposing-port-tcp).'],
           ],
         },
       },
@@ -316,6 +333,27 @@ export const guides = [
         p: [
           'Find it like any other port and stop it: see the guides for [Windows](/guides/kill-process-on-port-windows/), [macOS](/guides/kill-process-on-port-mac/) and [Linux](/guides/kill-process-on-port-linux/). A database installed as a service should be stopped as a service, not killed.',
         ],
+      },
+      {
+        heading: '"Ports are not available: exposing port TCP"',
+        p: ['Docker Desktop shows this when your computer, not another container, refuses the port. Read the last part of the message:'],
+        table: {
+          head: ['Message ends with', 'Meaning'],
+          rows: [
+            ['Only one usage of each socket address (protocol/network address/port) is normally permitted', 'Windows: another program is using the port. [Find it and stop it](/guides/kill-process-on-port-windows/).'],
+            ['An attempt was made to access a socket in a way forbidden by its access permissions', 'Windows: the port is often reserved by Windows itself, even though nothing is listening on it. See the next section.'],
+            ['address already in use', 'macOS or Linux: another program is using the port. [Find it on macOS](/guides/kill-process-on-port-mac/) or [Linux](/guides/kill-process-on-port-linux/).'],
+          ],
+        },
+      },
+      {
+        heading: 'Windows: the port is reserved, but nothing is using it',
+        p: ['Hyper-V, WSL 2 and Docker Desktop can make Windows set aside whole ranges of ports. List them and check whether yours falls between a start and an end port:'],
+        code: [
+          { title: 'PowerShell', code: 'netsh interface ipv4 show excludedportrange protocol=tcp' },
+          { title: 'PowerShell (as administrator): release the ranges', code: 'net stop winnat\nnet start winnat' },
+        ],
+        p2: ['Restarting `winnat` usually releases the ranges, but Windows can reserve the same port again after a reboot. It can also interrupt networking in WSL 2 and running containers, so stop those first. The lasting fix is to publish on a host port outside the reserved ranges.'],
       },
       {
         heading: 'Or publish on a different host port',
@@ -341,10 +379,11 @@ export const guides = [
 
   {
     slug: 'port-already-in-use-dev-servers',
+    updated: '2026-12-21',
     title: '"Port 3000 is already in use": fix it for React, Next.js, Vite and more',
-    metaTitle: 'Port 3000 already in use? Fix for React, Next.js, Vite',
+    metaTitle: 'Port 3000 or 5173 already in use: fix for Next.js, Vite, React',
     description:
-      'Free port 3000, 5173 or 8080 when React, Next.js, Vite, Express, Django, Rails or Spring Boot says the port is already in use, or run on another port.',
+      'Free port 3000, 5173 or 8080, or change it, in Next.js, Vite, React, Express, Django, Rails and Spring Boot. Includes Vite strictPort and preview port 4173.',
     intro: [
       'Every dev server reports a busy port a little differently. Find your message below, then either free the port or start on another one.',
     ],
@@ -357,6 +396,7 @@ export const guides = [
             ['Create React App', '3000', 'Something is already running on port 3000.'],
             ['Next.js', '3000', 'Port 3000 is in use, trying 3001 instead.'],
             ['Vite', '5173', 'Port 5173 is in use, trying another one...'],
+            ['Vite with `strictPort`', '5173', 'Error: Port 5173 is already in use'],
             ['Express / Node.js', 'any', 'Error: listen EADDRINUSE: address already in use :::3000'],
             ['Django', '8000', 'Error: That port is already in use.'],
             ['Rails', '3000', 'Address already in use - bind(2) for "127.0.0.1" port 3000'],
@@ -381,13 +421,30 @@ export const guides = [
           rows: [
             ['Create React App', '`PORT=3001 npm start` (PowerShell: `$env:PORT=3001; npm start`)'],
             ['Next.js', '`next dev -p 3001`'],
-            ['Vite', '`vite --port 5174`, or `server.port` in vite.config. Add `strictPort: true` to fail instead of switching.'],
+            ['Vite', '`vite --port 5174`, or `server.port` in vite.config ([details](#vite-strictport-and-the-preview-port))'],
             ['Express / Node.js', 'Read `process.env.PORT` and start with `PORT=3001`'],
             ['Django', '`python manage.py runserver 8001`'],
             ['Rails', '`bin/rails server -p 3001`'],
             ['Spring Boot', '`server.port=8081` in application.properties, or `--server.port=8081`'],
           ],
         },
+      },
+      {
+        heading: 'Vite: strictPort and the preview port',
+        p: ['By default, Vite tries the next port when 5173 is busy, so your app can end up on 5174 without you noticing. That breaks anything tied to a fixed address, such as OAuth redirects, CORS rules or a proxy. Set `strictPort` to stop with an error instead:'],
+        code: [
+          {
+            title: 'vite.config.js',
+            code: "import { defineConfig } from 'vite';\n\nexport default defineConfig({\n  server: {\n    port: 5173,\n    strictPort: true,\n  },\n  preview: {\n    port: 4173,\n    strictPort: true,\n  },\n});",
+          },
+          { title: 'or for one run', code: 'npx vite --port 5173 --strictPort' },
+        ],
+        list: [
+          '`server` is for `vite` (the dev server, port 5173 by default). `preview` is for `vite preview`, which serves your production build on port 4173.',
+          '`preview.strictPort` uses the value of `server.strictPort` unless you set it.',
+          'With `strictPort` on, "Port 5173 is already in use" means you need to free the port (Option 1) or choose another one.',
+          'All the settings are in the Vite docs: [server options](https://vite.dev/config/server-options) and [preview options](https://vite.dev/config/preview-options).',
+        ],
       },
       {
         heading: 'Know which project is on the port',

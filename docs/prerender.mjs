@@ -102,7 +102,7 @@ for (const g of guides) {
         description: g.description,
         url,
         image: socialImage,
-        dateModified: UPDATED,
+        dateModified: g.updated ?? UPDATED,
         author: { '@type': 'Person', name: 'Rudra Pratap', url: 'https://github.com/rpratap2111' },
         publisher: { '@type': 'Organization', name: 'portfind', url: `${SITE}/` },
       },
@@ -137,10 +137,15 @@ await writeFile(
 console.log(`prerender: wrote ${guides.length} guides and the guides index`);
 
 // Sitemap: every page this build produced.
-const urls = [`${SITE}/`, guidesUrl, ...guides.map((g) => `${SITE}/guides/${g.slug}/`)];
+const guideDates = guides.map((g) => g.updated ?? UPDATED);
+const urls = [
+  [`${SITE}/`, UPDATED],
+  [guidesUrl, guideDates.toSorted().at(-1)],
+  ...guides.map((g, i) => [`${SITE}/guides/${g.slug}/`, guideDates[i]]),
+];
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${UPDATED}</lastmod>\n  </url>`).join('\n')}
+${urls.map(([u, date]) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`).join('\n')}
 </urlset>
 `;
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);

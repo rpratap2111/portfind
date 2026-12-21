@@ -165,7 +165,7 @@ export function GuidePage({ slug }) {
         <article className="guide-article">
           <h1>{g.title}</h1>
           <p className="guide-meta">
-            Updated <time dateTime={UPDATED}>{UPDATED}</time>
+            Updated <time dateTime={g.updated ?? UPDATED}>{g.updated ?? UPDATED}</time>
           </p>
           {g.intro.map((t, i) => (
             <p key={i} className="guide-intro">
